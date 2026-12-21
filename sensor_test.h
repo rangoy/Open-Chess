@@ -9,7 +9,8 @@
 class SensorTest {
 private:
     BoardDriver* boardDriver;
-    unsigned long centreHeldSince;
+    bool kingsPlaced;              // Pieces were on e1 and e8 at the same time
+    unsigned long kingsLiftedSince;
     bool exitRequested;
     // State changes per square since the last printout. A square that keeps
     // changing while nobody touches it has a marginal sensor.
@@ -24,7 +25,8 @@ public:
     void update();
     bool isActive();
     void reset();
-    // Pieces on d4, e4, d5 and e5 for two seconds: leave the sensor test.
+    // Leave the sensor test as you end a game: put pieces on e1 and e8 (the
+    // kings), then lift both for a moment.
     bool wantsExit() const { return exitRequested; }
 };
 

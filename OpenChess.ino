@@ -44,6 +44,10 @@ PlayerType selectedBlackPlayer = PLAYER_HUMAN;
 int selectedWhiteCol = -1;  // Track which column was selected for white
 int selectedBlackCol = -1;  // Track which column was selected for black
 bool whiteSelected = false;
+// Squares seen empty since the selection was shown. Only these can select:
+// pieces left on the board (from a game or the sensor test) must be lifted
+// and placed again, so they do not pick an option by accident.
+uint64_t selectionSquaresFree = 0;
 bool blackSelected = false;
 
 // ---------------------------
@@ -297,6 +301,7 @@ void drawGameSelection(int flashRank = -1, int flashOption = -1) {
 }
 
 void showGameSelection() {
+  selectionSquaresFree = 0;
   drawGameSelection();
 }
 
@@ -309,11 +314,18 @@ void flashSelection(int rank, int option) {
   }
 }
 
+// A piece was put on this square since the selection was shown.
+bool placedOn(int rank, int file) {
+  uint64_t bit = (uint64_t)1 << (rank * 8 + file);
+  return (selectionSquaresFree & bit) && boardDriver.getSensorState(rank, file);
+}
+
 void handleGameSelection() {
   boardDriver.readSensors();
+  selectionSquaresFree |= ~boardDriver.getOccupancy();
 
   for (int option = 0; option < 4 && !whiteSelected; option++) {
-    if (boardDriver.getSensorState(WHITE_SELECTION_RANK, SELECTION_FILES[option])) {
+    if (placedOn(WHITE_SELECTION_RANK, SELECTION_FILES[option])) {
       selectedWhitePlayer = SELECTION_PLAYERS[option];
       selectedWhiteCol = option;
       whiteSelected = true;
@@ -324,7 +336,7 @@ void handleGameSelection() {
   }
 
   for (int option = 0; option < 4 && !blackSelected; option++) {
-    if (boardDriver.getSensorState(BLACK_SELECTION_RANK, SELECTION_FILES[option])) {
+    if (placedOn(BLACK_SELECTION_RANK, SELECTION_FILES[option])) {
       selectedBlackPlayer = SELECTION_PLAYERS[option];
       selectedBlackCol = option;
       blackSelected = true;
@@ -334,7 +346,7 @@ void handleGameSelection() {
     }
   }
 
-  if (!whiteSelected && !blackSelected && boardDriver.getSensorState(SENSOR_TEST_RANK, SENSOR_TEST_FILE)) {
+  if (!whiteSelected && !blackSelected && placedOn(SENSOR_TEST_RANK, SENSOR_TEST_FILE)) {
     Serial.println("Sensor Test mode selected!");
     currentMode = MODE_SENSOR_TEST;
     modeInitialized = false;

@@ -3,10 +3,13 @@
 #include <string.h>
 
 namespace {
-const unsigned long EXIT_HOLD_MS = 2000;
+// Both king squares empty this long (after both were occupied): leave.
+const unsigned long EXIT_LIFT_MS = 1500;
+const int KING_RANK_WHITE = 0, KING_RANK_BLACK = 7, KING_FILE = 4;  // e1, e8
 }
 
-SensorTest::SensorTest(BoardDriver* bd) : boardDriver(bd), centreHeldSince(0), exitRequested(false) {
+SensorTest::SensorTest(BoardDriver* bd)
+    : boardDriver(bd), kingsPlaced(false), kingsLiftedSince(0), exitRequested(false) {
     memset(changes, 0, sizeof(changes));
 }
 
@@ -14,8 +17,9 @@ void SensorTest::begin() {
     Serial.println("Starting Sensor Test Mode...");
     Serial.println("Place pieces on the board to see them light up!");
     Serial.println("This mode continuously displays detected pieces.");
-    Serial.println("To leave: put pieces on d4, e4, d5 and e5 for two seconds.");
-    centreHeldSince = 0;
+    Serial.println("To leave: put pieces on e1 and e8 (the kings), then lift both.");
+    kingsPlaced = false;
+    kingsLiftedSince = 0;
     exitRequested = false;
     memset(changes, 0, sizeof(changes));
     
@@ -71,21 +75,25 @@ void SensorTest::update() {
         }
     }
     
-    // Exit gesture: all four centre squares occupied for a while.
-    bool centreFull = boardDriver->getSensorState(3, 3) && boardDriver->getSensorState(3, 4) &&
-                      boardDriver->getSensorState(4, 3) && boardDriver->getSensorState(4, 4);
-    if (!centreFull) {
-        centreHeldSince = 0;
-    } else if (centreHeldSince == 0) {
-        centreHeldSince = millis();
-    } else if (millis() - centreHeldSince > EXIT_HOLD_MS && !exitRequested) {
+    // Exit gesture, as at the end of a game: kings on e1 and e8, then both
+    // lifted. Once both were placed, their squares show green.
+    bool whiteKing = boardDriver->getSensorState(KING_RANK_WHITE, KING_FILE);
+    bool blackKing = boardDriver->getSensorState(KING_RANK_BLACK, KING_FILE);
+    if (whiteKing && blackKing && !kingsPlaced) {
+        kingsPlaced = true;
+        Serial.println("Kings on e1 and e8: lift both to leave the sensor test.");
+    }
+    if (!kingsPlaced || whiteKing || blackKing) {
+        kingsLiftedSince = 0;
+    } else if (kingsLiftedSince == 0) {
+        kingsLiftedSince = millis();
+    } else if (millis() - kingsLiftedSince > EXIT_LIFT_MS && !exitRequested) {
         Serial.println("Leaving sensor test.");
         exitRequested = true;
     }
-    if (centreFull) {
-        // Show progress: centre squares turn green while held.
-        for (int row = 3; row <= 4; row++)
-            for (int col = 3; col <= 4; col++) boardDriver->setSquareLED(row, col, 0, 255, 0);
+    if (kingsPlaced) {
+        if (whiteKing) boardDriver->setSquareLED(KING_RANK_WHITE, KING_FILE, 0, 255, 0);
+        if (blackKing) boardDriver->setSquareLED(KING_RANK_BLACK, KING_FILE, 0, 255, 0);
     }
 
     // Show the updated LED state

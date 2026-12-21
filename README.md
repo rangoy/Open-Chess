@@ -152,8 +152,9 @@ new game from the web page. At the end of a game the kings light up: green for t
 winner, red for the loser, yellow for both in a draw.
 
 ### Sensor test
-Every square with a detected piece lights up, on the board and on the web page. Cover
-d4, e4, d5 and e5 for two seconds (or use the web page) to leave.
+Every square with a detected piece lights up, on the board and on the web page. To
+leave, do as at the end of a game: put pieces on e1 and e8 (the kings; their squares turn
+green), then lift both for a moment. The web page can also leave it.
 
 ##  Configuration
 
