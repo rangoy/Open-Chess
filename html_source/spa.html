@@ -175,6 +175,13 @@
                 <p class="note">The board always keeps its own network <b>OpenChessBoard</b> (password chess123), with this page at <b>192.168.4.1</b>. Stockfish needs the board to be connected to the internet.</p>
             </div>
             <div class="card">
+                <h2>LEDs</h2>
+                <label class="field">Brightness <output id="led-value"></output>
+                    <input id="led-brightness" type="range" min="0" max="100" step="5">
+                </label>
+                <p class="note">Lower it when running on a powerbank: the LEDs use most of the board's power.</p>
+            </div>
+            <div class="card">
                 <h2>Diagnostics</h2>
                 <div class="row">
                     <a class="btn" href="/crash-logs" target="_blank">Crash logs ↗</a>

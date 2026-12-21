@@ -6,7 +6,7 @@
 // BoardDriver Implementation
 // ---------------------------
 
-BoardDriver::BoardDriver() : strip(LED_COUNT, LED_PIN, NEO_GRBW + NEO_KHZ800), lastShowAt(0) {
+BoardDriver::BoardDriver() : strip(LED_COUNT, LED_PIN, NEO_GRBW + NEO_KHZ800), lastShowAt(0), brightness(100) {
     memset(lastShown, 0, sizeof(lastShown));
     // Initialize column pins
     int tempColPins[NUM_COLS] = COL_PINS;
@@ -133,8 +133,8 @@ void BoardDriver::setSquareLED(int row, int col, uint8_t r, uint8_t g, uint8_t b
     // Dark squares let less light through than light ones, blue the least:
     // give them more drive so the board looks even.
     bool dark = isDarkSquare(row, col);
-    uint8_t gain = dark ? DARK_SQUARE_GAIN : LIGHT_SQUARE_GAIN;
-    uint8_t blueGain = dark ? DARK_SQUARE_BLUE_GAIN : LIGHT_SQUARE_GAIN;
+    uint8_t gain = (dark ? DARK_SQUARE_GAIN : LIGHT_SQUARE_GAIN) * brightness / 100;
+    uint8_t blueGain = (dark ? DARK_SQUARE_BLUE_GAIN : LIGHT_SQUARE_GAIN) * brightness / 100;
     strip.setPixelColor(getPixelIndex(row, col),
                         strip.Color(applyGain(r, gain), applyGain(g, gain), applyGain(b, blueGain),
                                     applyGain(w, gain)));

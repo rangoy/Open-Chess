@@ -50,9 +50,9 @@ void WiFiManagerESP32::begin() {
     if (!WiFi.softAP(AP_SSID, AP_PASSWORD)) {
         Serial.println("ERROR: Failed to create Access Point!");
     }
-    // Full transmit power (about 20 dBm) draws current spikes that disturb
-    // the hall sensors on a USB-powered board. 11 dBm covers a house.
-    WiFi.setTxPower(WIFI_POWER_11dBm);
+    // A bit below full power (about 20 dBm) to soften current spikes, but
+    // enough to keep the link when something shields the antenna.
+    WiFi.setTxPower(WIFI_POWER_15dBm);
 
     // Join a network: credentials saved from the web page win over
     // arduino_secrets.h.
@@ -60,6 +60,7 @@ void WiFiManagerESP32::begin() {
     String ssid = savedSSID.length() > 0 ? savedSSID : String(SECRET_SSID);
     String pass = savedSSID.length() > 0 ? savedPassword : String(SECRET_PASS);
     bool connected = ssid.length() > 0 && connectToWiFi(ssid, pass);
+    wasConnected = connected;
 
     Serial.println("=== WiFi Connection Information ===");
     Serial.print("Access Point: ");
@@ -95,6 +96,8 @@ void WiFiManagerESP32::begin() {
     server.on("/api/game", HTTP_POST, [this]() { handleGame(); });
     server.on("/api/wifi", HTTP_GET, [this]() { handleGetWiFi(); });
     server.on("/api/wifi", HTTP_POST, [this]() { handleSetWiFi(); });
+    server.on("/api/leds", HTTP_GET, [this]() { handleGetLeds(); });
+    server.on("/api/leds", HTTP_POST, [this]() { handleSetLeds(); });
     server.on("/crash-logs", HTTP_GET, [this]() { handleCrashLogs(); });
 
     // Older endpoint names
@@ -114,6 +117,27 @@ void WiFiManagerESP32::begin() {
 
 void WiFiManagerESP32::handleClient() {
     server.handleClient();
+    keepConnected();
+}
+
+// Reconnects when the network connection drops (weak signal, router
+// restart). The access point keeps running meanwhile.
+void WiFiManagerESP32::keepConnected() {
+    if (millis() - lastWiFiCheck < WIFI_CHECK_INTERVAL_MS) return;
+    lastWiFiCheck = millis();
+    bool connected = WiFi.status() == WL_CONNECTED;
+    if (connected != wasConnected) {
+        Serial.println(connected ? "WiFi connection restored" : "WiFi connection lost");
+        if (connected) {
+            Serial.print("IP address: ");
+            Serial.println(WiFi.localIP());
+        }
+        wasConnected = connected;
+    }
+    if (!connected && WiFi.SSID().length() > 0) {
+        Serial.println("Reconnecting to WiFi...");
+        WiFi.reconnect();
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -126,7 +150,7 @@ bool WiFiManagerESP32::connectToWiFi(const String& ssid, const String& password)
     WiFi.mode(WIFI_AP_STA);  // Keep the access point running
     WiFi.disconnect();
     WiFi.begin(ssid.c_str(), password.c_str());
-    WiFi.setTxPower(WIFI_POWER_11dBm);
+    WiFi.setTxPower(WIFI_POWER_15dBm);
 
     for (int attempt = 0; attempt < 20 && WiFi.status() != WL_CONNECTED; attempt++) delay(500);
 
@@ -148,6 +172,7 @@ void WiFiManagerESP32::loadCredentials() {
     if (!prefs.begin(PREFS_NAMESPACE, true)) return;
     savedSSID = prefs.getString("ssid", "");
     savedPassword = prefs.getString("pass", "");
+    if (board) board->setBrightness(prefs.getUChar("led", 100));
     prefs.end();
 }
 
@@ -267,6 +292,27 @@ void WiFiManagerESP32::handleGame() {
     requestedBlack = (PlayerType)black;
     pendingRequest = Request::NewGame;
     sendResult(true, "Starting a new game");
+}
+
+void WiFiManagerESP32::handleGetLeds() {
+    String out = "{\"brightness\":";
+    out += String(board ? board->getBrightness() : 100);
+    out += "}";
+    sendJson(200, out);
+}
+
+void WiFiManagerESP32::handleSetLeds() {
+    long percent = 0;
+    if (!board) return sendResult(false, "No LEDs");
+    if (!json::getInt(body().c_str(), "brightness", percent) || percent < 0 || percent > 100)
+        return sendResult(false, "Expected {\"brightness\":0-100}");
+    board->setBrightness((uint8_t)percent);
+    Preferences prefs;
+    if (prefs.begin(PREFS_NAMESPACE, false)) {
+        prefs.putUChar("led", (uint8_t)percent);
+        prefs.end();
+    }
+    sendResult(true, "Brightness saved");
 }
 
 void WiFiManagerESP32::handleGetWiFi() {

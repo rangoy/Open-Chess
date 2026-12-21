@@ -119,4 +119,7 @@ TEST_CASE("stockfish: request path encodes the FEN and clamps depth") {
     stockfish::buildRequestPath("/p", "8/8/8/8/8/8/8/8 w - - 0 1", 30, path, sizeof(path));
     CHECK(std::string(path).find("&depth=15") != std::string::npos);
     CHECK(std::string(path).find("%20-%20-%20") != std::string::npos);
+    // The API rejects depth 5 and below ("Depth must be greater than 5").
+    stockfish::buildRequestPath("/p", "8/8/8/8/8/8/8/8 w - - 0 1", 2, path, sizeof(path));
+    CHECK(std::string(path).find("&depth=6") != std::string::npos);
 }

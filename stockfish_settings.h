@@ -3,23 +3,23 @@
 
 // Stockfish Engine Settings
 struct StockfishSettings {
-    int depth = 12;                    // Search depth (1-15, higher = stronger but slower)
+    int depth = 12;                    // Search depth (6-15, higher = stronger but slower)
     int timeoutMs = 30000;             // API timeout in milliseconds (30 seconds)
     bool useBook = true;               // Use opening book for first moves
     int maxRetries = 3;                // Max API call retries on failure
     
     // Difficulty presets
-    // Note: the stockfish.online API only accepts depth 1..15.
+    // Note: the stockfish.online API only accepts depth 6..15.
     static StockfishSettings easy() {
         StockfishSettings s;
-        s.depth = 2;
+        s.depth = 6;
         s.timeoutMs = 15000;
         return s;
     }
     
     static StockfishSettings medium() {
         StockfishSettings s;
-        s.depth = 7;
+        s.depth = 9;
         s.timeoutMs = 20000;
         return s;
     }

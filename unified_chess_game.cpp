@@ -74,6 +74,7 @@ UnifiedChessGame::UnifiedChessGame(BoardDriver* boardDriver) {
     currentMate = 0;
     botState = BOT_IDLE;
     botRetryAt = 0;
+    botError[0] = '\0';
     botRequestStartedAt = 0;
     botRequestTimeoutMs = 0;
 }
@@ -307,7 +308,9 @@ void UnifiedChessGame::writeStatusJson(String& out) {
     } else {
         out += "\",\"botSan\":\"";
     }
-    out += "\",\"online\":";
+    out += "\",\"botError\":";
+    json::appendString(out, botError);
+    out += ",\"online\":";
     out += engine->isOnline() ? "true" : "false";
     out += ",\"boardMatches\":";
     out += input.boardMatches() ? "true" : "false";
@@ -608,12 +611,14 @@ void UnifiedChessGame::cancelBotMove() {
     if (botState == BOT_THINKING) engine->cancel();
     botState = BOT_IDLE;
     botRetryAt = 0;
+    botError[0] = '\0';
 }
 
 void UnifiedChessGame::botRequestFailed(const char* reason) {
     Serial.print("Bot move failed: ");
     Serial.print(reason);
     Serial.println(" - retrying shortly");
+    snprintf(botError, sizeof(botError), "%s", reason ? reason : "unknown error");
     botState = BOT_IDLE;
     botRetryAt = millis() + BOT_RETRY_DELAY_MS;
 }
@@ -684,6 +689,7 @@ void UnifiedChessGame::startBotMove() {
 }
 
 void UnifiedChessGame::handleBotResult(const stockfish::Result& result) {
+    botError[0] = '\0';
     Move move;
     if (!record.position().parseUciMove(result.bestMove, move)) {
         Serial.print("Engine suggested an illegal move: ");
@@ -729,7 +735,7 @@ bool UnifiedChessGame::connectToWiFi() {
     WiFi.mode((WiFi.getMode() & WIFI_AP) ? WIFI_AP_STA : WIFI_STA);
     if (WiFi.SSID().length() > 0) WiFi.begin();
     else WiFi.begin(SECRET_SSID, SECRET_PASS);
-    WiFi.setTxPower(WIFI_POWER_11dBm);  // See WiFiManagerESP32::begin()
+    WiFi.setTxPower(WIFI_POWER_15dBm);  // See WiFiManagerESP32::begin()
 
     int attempts = 0;
     while (WiFi.status() != WL_CONNECTED && attempts < 20) {

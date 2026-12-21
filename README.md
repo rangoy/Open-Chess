@@ -166,11 +166,11 @@ own access point **OpenChessBoard** as well.
 
 | Level | Search depth | Timeout |
 | --- | --- | --- |
-| Easy | 2 | 15 s |
-| Medium | 7 | 20 s |
+| Easy | 6 | 15 s |
+| Medium | 9 | 20 s |
 | Hard | 12 | 30 s |
 
-Depths are in `stockfish_settings.h` (the online API accepts at most 15).
+Depths are in `stockfish_settings.h` (the online API accepts 6 to 15). Even depth 6 plays well above beginner level.
 
 ### Hardware Pins
 Modify pin assignments in **board_driver.h** if needed.
