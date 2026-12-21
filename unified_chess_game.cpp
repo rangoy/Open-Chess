@@ -5,6 +5,7 @@
 
 #if defined(ESP32) || defined(ESP8266)
   #include <WiFi.h>
+  #include "wifi_power.h"
 #elif defined(ARDUINO_SAMD_MKRWIFI1010) || defined(ARDUINO_SAMD_NANO_33_IOT) || defined(ARDUINO_NANO_RP2040_CONNECT)
   #include <WiFiNINA.h>
 #endif
@@ -735,7 +736,7 @@ bool UnifiedChessGame::connectToWiFi() {
     WiFi.mode((WiFi.getMode() & WIFI_AP) ? WIFI_AP_STA : WIFI_STA);
     if (WiFi.SSID().length() > 0) WiFi.begin();
     else WiFi.begin(SECRET_SSID, SECRET_PASS);
-    WiFi.setTxPower(WIFI_POWER_15dBm);  // See WiFiManagerESP32::begin()
+    applyWiFiTxPower();  // See wifi_power.h
 
     int attempts = 0;
     while (WiFi.status() != WL_CONNECTED && attempts < 20) {

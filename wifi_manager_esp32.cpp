@@ -5,6 +5,7 @@
 #include <Arduino.h>
 #include <Preferences.h>
 #include "arduino_secrets.h"
+#include "wifi_power.h"
 
 namespace {
 const char* PREFS_NAMESPACE = "openchess";
@@ -50,9 +51,7 @@ void WiFiManagerESP32::begin() {
     if (!WiFi.softAP(AP_SSID, AP_PASSWORD)) {
         Serial.println("ERROR: Failed to create Access Point!");
     }
-    // A bit below full power (about 20 dBm) to soften current spikes, but
-    // enough to keep the link when something shields the antenna.
-    WiFi.setTxPower(WIFI_POWER_15dBm);
+    applyWiFiTxPower();  // See wifi_power.h
 
     // Join a network: credentials saved from the web page win over
     // arduino_secrets.h.
@@ -133,6 +132,9 @@ void WiFiManagerESP32::keepConnected() {
             Serial.println(WiFi.localIP());
         }
         wasConnected = connected;
+        if (!connected && raiseWiFiTxPowerAfterDrop()) {
+            Serial.println("WiFi transmit power raised to 19.5 dBm");
+        }
     }
     if (!connected && WiFi.SSID().length() > 0) {
         Serial.println("Reconnecting to WiFi...");
@@ -150,7 +152,7 @@ bool WiFiManagerESP32::connectToWiFi(const String& ssid, const String& password)
     WiFi.mode(WIFI_AP_STA);  // Keep the access point running
     WiFi.disconnect();
     WiFi.begin(ssid.c_str(), password.c_str());
-    WiFi.setTxPower(WIFI_POWER_15dBm);
+    applyWiFiTxPower();
 
     for (int attempt = 0; attempt < 20 && WiFi.status() != WL_CONNECTED; attempt++) delay(500);
 
