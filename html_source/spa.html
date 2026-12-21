@@ -79,6 +79,7 @@
                     <button class="preset" data-white="0" data-black="0"><b>Two players</b><span>Human vs human</span></button>
                     <button class="preset" data-white="0" data-black="2"><b>Play white</b><span>vs Stockfish (medium)</span></button>
                     <button class="preset" data-white="2" data-black="0"><b>Play black</b><span>vs Stockfish (medium)</span></button>
+                    <button class="preset" data-white="0" data-black="4"><b>Board vs web</b><span>Black plays from this page</span></button>
                 </div>
                 <div class="pickers">
                     <div class="picker">
@@ -90,6 +91,7 @@
                         <div class="segmented" data-side="black"></div>
                     </div>
                 </div>
+                <p class="note">Web: that side chooses its moves on the Play page (on a phone or laptop), and the player at the board moves its pieces as the LEDs show.</p>
                 <p id="bot-warning" class="note warn" hidden>The board is not connected to the internet. Stockfish needs WiFi: connect it under Settings.</p>
                 <div class="row">
                     <button id="start-game" class="btn primary big">Start game</button>
@@ -189,6 +191,10 @@
             </div>
         </section>
     </main>
+
+    <div id="promo" class="promo" hidden>
+        <div class="card"><div class="card-head">Promote to</div><div id="promo-choices" class="promo-choices"></div></div>
+    </div>
 
     <div id="toast" class="toast" role="status" hidden></div>
     <script src="/spa.js"></script>

@@ -619,3 +619,87 @@ TEST_CASE("leds: overall brightness scales every square") {
     driver.showLEDs();
     CHECK_EQ(hw::ledAt(chess::parseSquare("a1")), 0u);
 }
+
+// ---------------------------------------------------------------------------
+// Web player
+// ---------------------------------------------------------------------------
+
+TEST_CASE("web: the board player carries out the web player's move") {
+    GameFixture f(PLAYER_HUMAN, PLAYER_WEB);
+    f.setUpInitialPosition();
+    f.move("e2", "e4");
+    std::string s = status(f.game);
+    CHECK(has(s, "\"phase\":\"web-turn\""));
+    CHECK(has(s, "e7e5"));
+    // Nothing happens on the board until the web player chooses.
+    f.move("e7", "e5");
+    CHECK_STR(f.pgn(), "1. e4");
+    f.move("e5", "e7");
+    const char* error = nullptr;
+    CHECK(!f.game.submitWebMove("e7e4", &error));
+    CHECK_STR(error, "Illegal move");
+    REQUIRE(f.game.submitWebMove("e7e5", &error));
+    CHECK(has(status(f.game), "\"phase\":\"bot-move\""));
+    CHECK(f.logged("Web player plays e5"));
+    f.move("d7", "d5");  // Not the chosen move
+    CHECK_STR(f.pgn(), "1. e4");
+    f.move("d5", "d7");
+    f.move("e7", "e5");
+    CHECK_STR(f.pgn(), "1. e4 e5");
+    CHECK(has(status(f.game), "\"legal\":\"\""));
+}
+
+TEST_CASE("web: not accepted on the board player's turn") {
+    GameFixture f(PLAYER_HUMAN, PLAYER_WEB);
+    f.setUpInitialPosition();
+    const char* error = nullptr;
+    CHECK(!f.game.submitWebMove("e2e4", &error));
+    CHECK_STR(error, "It is not the web player's turn");
+}
+
+TEST_CASE("web: a chosen move can be changed or taken back") {
+    GameFixture f(PLAYER_WEB, PLAYER_HUMAN);
+    f.setUpInitialPosition();
+    REQUIRE(f.game.submitWebMove("e2e4", nullptr));
+    REQUIRE(f.game.submitWebMove("d2d4", nullptr));
+    f.move("d2", "d4");
+    CHECK_STR(f.pgn(), "1. d4");
+    f.move("d7", "d5");
+    REQUIRE(f.game.submitWebMove("c2c4", nullptr));
+    // Taking back the pending move leaves the game record alone.
+    REQUIRE(f.game.undoLastMove());
+    CHECK_STR(f.pgn(), "1. d4 d5");
+    f.run(500);
+    CHECK(has(status(f.game), "\"phase\":\"web-turn\""));
+    // A real undo takes back only the last move: both sides are players.
+    REQUIRE(f.game.undoLastMove());
+    CHECK_STR(f.pgn(), "1. d4");
+}
+
+TEST_CASE("web: promotion to the chosen piece") {
+    GameFixture f(PLAYER_HUMAN, PLAYER_WEB);
+    f.setUpInitialPosition();
+    REQUIRE(f.game.loadFEN("4k3/8/8/8/8/8/p6P/4K3 b - - 0 1"));
+    hw::setOccupancy((1ULL << sq("e8")) | (1ULL << sq("a2")) | (1ULL << sq("h2")) | (1ULL << sq("e1")));
+    f.run(500);
+    REQUIRE(f.game.submitWebMove("a2a1n", nullptr));
+    f.move("a2", "a1");
+    CHECK_STR(f.pgn(), "1... a1=N");
+}
+
+TEST_CASE("web: a web player against a bot needs no human at the board's turn") {
+    BotFixture f(PLAYER_WEB, PLAYER_BOT_EASY);
+    f.setUpInitialPosition();
+    f.run(200);
+    CHECK(f.engine.requests.empty());  // Web player first
+    REQUIRE(f.game.submitWebMove("e2e4", nullptr));
+    f.move("e2", "e4");
+    REQUIRE(f.engine.requests.size() == 1u);
+    f.engine.answers.push_back("e7e5");
+    f.run(100);
+    f.move("e7", "e5");
+    CHECK_STR(f.pgn(), "1. e4 e5");
+    // Undo takes back the bot's reply too.
+    REQUIRE(f.game.undoLastMove());
+    CHECK_STR(f.pgn(), "");
+}

@@ -9,8 +9,11 @@
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
 
-const PLAYER_NAMES = ['Human', 'Stockfish easy', 'Stockfish medium', 'Stockfish hard'];
-const PLAYER_SHORT = ['Human', 'Easy', 'Medium', 'Hard'];
+const PLAYER_NAMES = ['Human', 'Stockfish easy', 'Stockfish medium', 'Stockfish hard', 'Web player'];
+const PLAYER_SHORT = ['Human', 'Easy', 'Medium', 'Hard', 'Web'];
+const WEB = 4;  // Player type: moves chosen on this page
+const isBot = p => p >= 1 && p <= 3;
+const PROMO_NAMES = { q: 'queen', r: 'rook', b: 'bishop', n: 'knight' };
 const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 const GLYPH = { k: '♚', q: '♛', r: '♜', b: '♝', n: '♞', p: '♟' };
 // One character per square in state.hints (order of chess::Hint)
@@ -156,7 +159,7 @@ function createBoard(container, onSquare) {
             const cell = cells[i];
             cell.dataset.sq = sq;
             const dark = (rank + file) % 2 === 0;
-            cell.className = 'sq ' + (dark ? 'dark' : 'light') + (onSquare ? ' clickable' : '') +
+            cell.className = 'sq ' + (dark ? 'dark' : 'light') + (onSquare && view.clickable !== false ? ' clickable' : '') +
                 (view.marks && view.marks[sq] ? ' ' + view.marks[sq] : '');
             let html = '';
             const piece = view.pieces ? view.pieces[sq] : '';
@@ -268,7 +271,7 @@ function renderAll() {
 // Play view
 // ---------------------------------------------------------------------------
 
-const playBoard = createBoard($('#play-board'));
+const playBoard = createBoard($('#play-board'), sq => webMove.click(sq));
 const sensorBoard = createBoard($('#sensor-board'));
 
 function describe(s) {
@@ -291,13 +294,16 @@ function describe(s) {
         }
         case 'edit': return ['warn', 'Edit mode', 'Move detection is paused'];
         case 'play': return ['ok', (s.check ? 'Check! ' : '') + side + ' to move', player === 0 ? 'Make your move on the board' : ''];
+        case 'web-turn': return ['info', (s.check ? 'Check! ' : '') + side + ' to move here', 'Tap a piece, then where it should go'];
         case 'bot-thinking':
             if (s.botError) return ['bad', 'Stockfish failed: ' + s.botError, 'Retrying every few seconds'];
             return ['info', PLAYER_NAMES[player] + ' is thinking…', (s.check ? 'Check. ' : '') + side + ' to move'];
         case 'waiting-wifi': return ['bad', 'Stockfish needs WiFi', 'Connect the board to the internet under Settings'];
         case 'bot-move': {
             const from = s.botMove.slice(0, 2), to = s.botMove.slice(2, 4);
-            const promo = s.botMove.length > 4 ? ' and promote to a ' + { q: 'queen', r: 'rook', b: 'bishop', n: 'knight' }[s.botMove[4]] : '';
+            const promo = s.botMove.length > 4 ? ' and promote to a ' + PROMO_NAMES[s.botMove[4]] : '';
+            if (player === WEB)
+                return ['info', 'Web player plays ' + s.botSan, 'Make this move on the board: ' + from + ' → ' + to + promo + '. Tap another move here to change it.'];
             return ['info', 'Stockfish plays ' + s.botSan, 'Move the piece ' + from + ' → ' + to + promo];
         }
         case 'game-over': {
@@ -371,13 +377,17 @@ function renderPlay() {
     }
     let arrow = null;
     if (s.botMove) arrow = [squareIndex(s.botMove.slice(0, 2)), squareIndex(s.botMove.slice(2, 4))];
-    playBoard.render({ pieces, ghost, marks, arrow, flipped });
+    webMove.mark(s, pieces, add);
+    playBoard.render({ pieces, ghost, marks, arrow, flipped, clickable: webMove.active(s) });
 
     renderEval(s);
     renderPlayers(s);
     renderMoves(s);
 
-    $('[data-action="undo"]').disabled = s.plies === 0;
+    const webPending = s.phase === 'bot-move' && (s.turn === 'w' ? s.white : s.black) === WEB;
+    const undo = $('[data-action="undo"]');
+    undo.disabled = s.plies === 0 && !webPending;
+    undo.textContent = webPending ? '↶ Take back' : '↶ Undo';
     const toggle = $('#edit-toggle');
     toggle.dataset.action = s.editMode ? 'edit-off' : 'edit-on';
     toggle.textContent = s.editMode ? '▶ Resume play' : '✋ Edit pieces';
@@ -399,8 +409,7 @@ function renderEval(s) {
     $('#eval-text').textContent = text;
     evalEl.classList.toggle('black-better', share < 0.5);
     evalEl.classList.toggle('flipped-eval', flipped);
-    const bots = s.white !== 0 || s.black !== 0;
-    evalEl.style.visibility = bots ? 'visible' : 'hidden';
+    evalEl.style.visibility = isBot(s.white) || isBot(s.black) ? 'visible' : 'hidden';
 }
 
 function renderPlayers(s) {
@@ -445,6 +454,80 @@ function renderMoves(s) {
         list.appendChild(li);
     });
     list.scrollTop = list.scrollHeight;
+}
+
+// ---------------------------------------------------------------------------
+// Web player: choose a move on the play board
+// ---------------------------------------------------------------------------
+
+const webMove = (() => {
+    let from = -1;       // Selected square, -1 = none
+    let forFen = null;   // Position the selection belongs to
+    let sending = false;
+
+    // Legal moves (UCI) of the latest state, only while the web player may move
+    function legal(s) { return s && s.valid && s.legal ? s.legal.split(' ') : []; }
+    function active(s) { return legal(s).length > 0 && !sending; }
+    function movesFrom(s, sq) { return legal(s).filter(m => m.slice(0, 2) === squareName(sq)); }
+
+    function mark(s, pieces, add) {
+        if (forFen !== s.fen || !active(s)) { from = -1; forFen = s.fen; }
+        if (!active(s)) return;
+        if (from >= 0) {
+            add(from, 'hl');
+            for (const m of movesFrom(s, from)) {
+                const to = squareIndex(m.slice(2, 4));
+                add(to, pieces[to] ? 'capture' : 'dot');
+            }
+        }
+    }
+
+    async function send(uci) {
+        sending = true;
+        from = -1;
+        try {
+            await act('/api/move', { uci });
+        } finally {
+            sending = false;
+            renderAll();
+        }
+    }
+
+    function click(sq) {
+        const s = state;
+        if (!active(s)) return;
+        if (from >= 0) {
+            const moves = movesFrom(s, from).filter(m => m.slice(2, 4) === squareName(sq));
+            if (moves.length === 1) return send(moves[0]);
+            if (moves.length > 1) return choosePromotion(moves[0].slice(0, 4), s.turn).then(uci => uci && send(uci));
+        }
+        // Select (or switch to) a piece that has moves; anything else clears.
+        from = sq !== from && movesFrom(s, sq).length ? sq : -1;
+        renderAll();
+    }
+
+    return { active, mark, click };
+})();
+
+// Promotion picker: resolves with the full UCI move, or null if cancelled.
+function choosePromotion(base, turn) {
+    const dialog = $('#promo');
+    const choices = $('#promo-choices');
+    choices.innerHTML = '';
+    return new Promise(resolve => {
+        const close = uci => { dialog.hidden = true; dialog.onclick = null; resolve(uci); };
+        for (const p of ['q', 'r', 'b', 'n']) {
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'btn';
+            b.title = PROMO_NAMES[p];
+            b.innerHTML = '<span class="piece ' + (turn === 'w' ? 'w' : 'b') + '">' + GLYPH[p] + '\uFE0E</span>';
+            b.addEventListener('click', e => { e.stopPropagation(); close(base + p); });
+            choices.appendChild(b);
+        }
+        dialog.onclick = e => { if (e.target === dialog) close(null); };
+        dialog.hidden = false;
+    });
 }
 
 // ---------------------------------------------------------------------------
@@ -543,7 +626,7 @@ function renderNewGame() {
     for (const seg of $$('#view-new .segmented')) {
         $$('button', seg).forEach((b, i) => b.classList.toggle('active', choice[seg.dataset.side] === i));
     }
-    const bots = choice.white !== 0 || choice.black !== 0;
+    const bots = isBot(choice.white) || isBot(choice.black);
     $('#bot-warning').hidden = !(bots && wifi && !wifi.connected);
 }
 

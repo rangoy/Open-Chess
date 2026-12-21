@@ -12,10 +12,15 @@ enum PlayerType {
     PLAYER_HUMAN = 0,
     PLAYER_BOT_EASY = 1,
     PLAYER_BOT_MEDIUM = 2,
-    PLAYER_BOT_HARD = 3
+    PLAYER_BOT_HARD = 3,
+    PLAYER_WEB = 4      // Moves chosen on the web page, carried out on the board
 };
 
-// One game between any combination of humans and Stockfish bots.
+inline bool isBotPlayer(PlayerType p) { return p >= PLAYER_BOT_EASY && p <= PLAYER_BOT_HARD; }
+
+// One game between any combination of humans, Stockfish bots and web
+// players. Bot and web moves are decided elsewhere and carried out on the
+// board by the player at the board, guided by the LEDs.
 //
 // update() never blocks for a move: it reads the sensors, feeds them to the
 // MoveInput, and redraws the LEDs from its hints. The game history lives in a
@@ -52,10 +57,10 @@ private:
     enum BotState {
         BOT_IDLE = 0,
         BOT_THINKING = 1,
-        BOT_WAITING_FOR_PLAYER = 2  // Player is carrying out the bot's move on the board
+        BOT_WAITING_FOR_PLAYER = 2  // Player is carrying out the bot's (or web player's) move on the board
     };
     BotState botState;
-    chess::Move botMove;          // Move the player is carrying out for the bot
+    chess::Move botMove;          // Move the player is carrying out for the bot or web player
     unsigned long botRetryAt;     // Don't start a new request before this time
     char botError[96];            // Why the last engine request failed ("" if it did not)
     unsigned long botRequestStartedAt;
@@ -64,7 +69,12 @@ private:
     bool connectToWiFi();
     void cancelBotMove();
 
+    // The side to move does not move on the board itself: a bot or web player.
     bool isBotTurn() const;
+    bool isEngineTurn() const;   // Stockfish to move
+    bool isWebTurn() const;      // Web player to move
+    bool webCanMove() const;     // The web player may choose a move now
+    void startRequiredMove(const chess::Move& move, const char* who);
     BotDifficulty currentBotDifficulty() const;
     void startBotMove();
     void updateBotState();
@@ -120,6 +130,11 @@ public:
 
     // Require the physical board to match again before detecting moves.
     void resyncBoard();
+
+    // A move chosen by the web player (UCI, e.g. "e7e8q"). The player at the
+    // board is then guided through it. While it is not carried out yet,
+    // another move replaces it. On failure *error says why.
+    bool submitWebMove(const char* uci, const char** error);
 
     // PGN and undo functionality
     String getPGN();

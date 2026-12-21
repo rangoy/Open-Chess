@@ -379,3 +379,10 @@ input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
 
 @keyframes blink { 50% { opacity: 0.35; } }
 @keyframes spin { to { transform: rotate(360deg); } }
+
+/* Promotion picker for the web player */
+.promo { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.5); display: flex; align-items: center; justify-content: center; z-index: 50; }
+.promo[hidden] { display: none; }
+.promo-choices { display: flex; gap: 8px; }
+.promo-choices .btn { padding: 6px 10px; background: var(--light-sq); }
+.promo-choices .piece { font-size: 40px; }

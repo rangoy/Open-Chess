@@ -92,6 +92,7 @@ void WiFiManagerESP32::begin() {
     server.on("/api/edit-mode", HTTP_POST, [this]() { handleEditMode(); });
     server.on("/api/position", HTTP_POST, [this]() { handlePosition(); });
     server.on("/api/undo", HTTP_POST, [this]() { handleUndo(); });
+    server.on("/api/move", HTTP_POST, [this]() { handleMove(); });
     server.on("/api/game", HTTP_POST, [this]() { handleGame(); });
     server.on("/api/wifi", HTTP_GET, [this]() { handleGetWiFi(); });
     server.on("/api/wifi", HTTP_POST, [this]() { handleSetWiFi(); });
@@ -269,6 +270,15 @@ void WiFiManagerESP32::handleUndo() {
     sendResult(ok, ok ? "Move undone. Put the pieces back as shown on the board." : "No moves to undo");
 }
 
+void WiFiManagerESP32::handleMove() {
+    if (!gameActive) return sendResult(false, "No game running");
+    char uci[8];
+    if (!json::getString(body().c_str(), "uci", uci, sizeof(uci))) return sendResult(false, "Expected {\"uci\":\"e2e4\"}");
+    const char* error = "Illegal move";
+    bool ok = game->submitWebMove(uci, &error);
+    sendResult(ok, ok ? "Now make the move on the board" : error);
+}
+
 void WiFiManagerESP32::handleGame() {
     String request = body();
     char mode[16] = "";
@@ -287,8 +297,8 @@ void WiFiManagerESP32::handleGame() {
 
     long white = -1, black = -1;
     if (!json::getInt(request.c_str(), "white", white) || !json::getInt(request.c_str(), "black", black) ||
-        white < PLAYER_HUMAN || white > PLAYER_BOT_HARD || black < PLAYER_HUMAN || black > PLAYER_BOT_HARD) {
-        return sendResult(false, "Expected {\"white\":0-3,\"black\":0-3}");
+        white < PLAYER_HUMAN || white > PLAYER_WEB || black < PLAYER_HUMAN || black > PLAYER_WEB) {
+        return sendResult(false, "Expected {\"white\":0-4,\"black\":0-4}");
     }
     requestedWhite = (PlayerType)white;
     requestedBlack = (PlayerType)black;

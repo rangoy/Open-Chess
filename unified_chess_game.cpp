@@ -89,7 +89,7 @@ void UnifiedChessGame::begin(PlayerType white, PlayerType black) {
     blackPlayer = black;
 
     Serial.println("=== Starting Unified Chess Game ===");
-    const char* names[] = {"Human", "Easy AI", "Medium AI", "Hard AI"};
+    const char* names[] = {"Human", "Easy AI", "Medium AI", "Hard AI", "Web player"};
     Serial.print("White: ");
     Serial.println(names[whitePlayer]);
     Serial.print("Black: ");
@@ -97,8 +97,9 @@ void UnifiedChessGame::begin(PlayerType white, PlayerType black) {
 
     _boardDriver->clearAllLEDs();
 
-    // Connect to WiFi if any player is a bot
-    if (whitePlayer != PLAYER_HUMAN || blackPlayer != PLAYER_HUMAN) {
+    // Connect to WiFi if any player is a bot (a web player can also use the
+    // board's own access point)
+    if (isBotPlayer(whitePlayer) || isBotPlayer(blackPlayer)) {
         Serial.println("Connecting to WiFi...");
         showConnectionStatus();
 
@@ -256,6 +257,7 @@ const char* UnifiedChessGame::phase() const {
     if (input.mode() != MoveInput::Mode::Play) return "sync";
     if (isBotTurn()) {
         if (botState == BOT_WAITING_FOR_PLAYER) return "bot-move";
+        if (isWebTurn()) return "web-turn";
         if (botState == BOT_THINKING) return "bot-thinking";
         return engine->isOnline() ? "bot-thinking" : "waiting-wifi";
     }
@@ -311,6 +313,18 @@ void UnifiedChessGame::writeStatusJson(String& out) {
     }
     out += "\",\"botError\":";
     json::appendString(out, botError);
+    // Legal moves for the web player to choose from.
+    out += ",\"legal\":\"";
+    if (webCanMove()) {
+        chess::MoveList moves;
+        pos.legalMoves(moves);
+        for (int i = 0; i < moves.count; i++) {
+            if (i) out += ' ';
+            Position::moveToUci(moves[i], buf);
+            out += buf;
+        }
+    }
+    out += "\"";
     out += ",\"online\":";
     out += engine->isOnline() ? "true" : "false";
     out += ",\"boardMatches\":";
@@ -351,12 +365,18 @@ void UnifiedChessGame::resyncBoard() {
 }
 
 bool UnifiedChessGame::undoLastMove() {
+    // A web move that is not carried out on the board yet: take back just that.
+    if (isWebTurn() && botState == BOT_WAITING_FOR_PLAYER) {
+        afterPositionChange(true);
+        Serial.println("Web move taken back. Put the pieces back as shown by the LEDs.");
+        return true;
+    }
     if (!record.undo()) return false;
     cancelBotMove();
-    // Against a bot, also take back the bot's reply so it is the human's turn
-    // again (otherwise the bot would immediately play the same move).
-    bool anyHuman = whitePlayer == PLAYER_HUMAN || blackPlayer == PLAYER_HUMAN;
-    if (anyHuman && isBotTurn() && record.plyCount() > 0) record.undo();
+    // Against a bot, also take back the bot's reply so it is the player's
+    // turn again (otherwise the bot would immediately play the same move).
+    bool anyPlayer = !isBotPlayer(whitePlayer) || !isBotPlayer(blackPlayer);
+    if (anyPlayer && isEngineTurn() && record.plyCount() > 0) record.undo();
     afterPositionChange(true);
     Serial.println("Move undone. Put the pieces back as shown by the LEDs.");
     return true;
@@ -369,6 +389,65 @@ bool UnifiedChessGame::canUndo() {
 bool UnifiedChessGame::isBotTurn() const {
     PlayerType current = record.position().whiteToMove ? whitePlayer : blackPlayer;
     return current != PLAYER_HUMAN;
+}
+
+bool UnifiedChessGame::isEngineTurn() const {
+    return isBotPlayer(record.position().whiteToMove ? whitePlayer : blackPlayer);
+}
+
+bool UnifiedChessGame::isWebTurn() const {
+    return (record.position().whiteToMove ? whitePlayer : blackPlayer) == PLAYER_WEB;
+}
+
+bool UnifiedChessGame::webCanMove() const {
+    if (!gameStarted || editMode || !setupComplete || status != GameStatus::Ongoing || !isWebTurn()) return false;
+    // A chosen move can be changed while the board player carries it out.
+    return botState == BOT_WAITING_FOR_PLAYER || input.mode() == MoveInput::Mode::Play;
+}
+
+bool UnifiedChessGame::submitWebMove(const char* uci, const char** error) {
+    const char* problem = nullptr;
+    Move move;
+    if (!gameStarted) problem = "No game running";
+    else if (editMode) problem = "Edit mode is on";
+    else if (!setupComplete) problem = "The pieces are not set up yet";
+    else if (status != GameStatus::Ongoing) problem = "The game is over";
+    else if (!isWebTurn()) problem = "It is not the web player's turn";
+    else if (!webCanMove()) problem = "Put the pieces as shown on the board first";
+    else if (!record.position().parseUciMove(uci, move)) problem = "Illegal move";
+    if (problem) {
+        if (error) *error = problem;
+        return false;
+    }
+    // Replacing a move that was partly carried out: wait for the pieces to
+    // be put back first (the LEDs show where).
+    if (botState == BOT_WAITING_FOR_PLAYER && !input.boardMatches()) input.begin(record.position(), true);
+    startRequiredMove(move, "Web player");
+    return true;
+}
+
+void UnifiedChessGame::startRequiredMove(const Move& move, const char* who) {
+    botMove = move;
+    botState = BOT_WAITING_FOR_PLAYER;
+    input.setRequiredMove(move);
+    ledsNeedRedraw = true;
+
+    char san[12], from[3], to[3];
+    chess::moveToSan(record.position(), move, san);
+    squareText(move.from, from);
+    squareText(move.to, to);
+    Serial.print(who);
+    Serial.print(" plays ");
+    Serial.print(san);
+    Serial.print(" - move the piece from ");
+    Serial.print(from);
+    Serial.print(" to ");
+    Serial.println(to);
+    if (move.isPromotion()) {
+        const char* names[] = {"queen", "rook", "bishop", "knight"};
+        Serial.print("Then replace the pawn with a ");
+        Serial.println(names[strchr("QRBN", move.promotion) - "QRBN"]);
+    }
 }
 
 void UnifiedChessGame::update() {
@@ -450,7 +529,7 @@ void UnifiedChessGame::announceStatus() {
     }
     if (record.position().inCheck()) Serial.println("Check!");
     Serial.print(record.position().whiteToMove ? "White" : "Black");
-    Serial.println(isBotTurn() ? " (bot) to move" : " to move");
+    Serial.println(isWebTurn() ? " (web player) to move" : isBotTurn() ? " (bot) to move" : " to move");
 }
 
 void UnifiedChessGame::checkForBothKingsMissing() {
@@ -625,6 +704,7 @@ void UnifiedChessGame::botRequestFailed(const char* reason) {
 }
 
 void UnifiedChessGame::updateBotState() {
+    if (isWebTurn()) return;  // Waits for submitWebMove()
     switch (botState) {
         case BOT_IDLE:
             // Only ask once the physical board matches the position.
@@ -700,26 +780,7 @@ void UnifiedChessGame::handleBotResult(const stockfish::Result& result) {
     }
     currentEvaluation = result.centipawns();
     currentMate = result.hasMate ? result.mate : 0;
-    botMove = move;
-    botState = BOT_WAITING_FOR_PLAYER;
-    input.setRequiredMove(move);
-    ledsNeedRedraw = true;
-
-    char san[12], from[3], to[3];
-    chess::moveToSan(record.position(), move, san);
-    squareText(move.from, from);
-    squareText(move.to, to);
-    Serial.print("Bot plays ");
-    Serial.print(san);
-    Serial.print(" - move the piece from ");
-    Serial.print(from);
-    Serial.print(" to ");
-    Serial.println(to);
-    if (move.isPromotion()) {
-        const char* names[] = {"queen", "rook", "bishop", "knight"};
-        Serial.print("Then replace the pawn with a ");
-        Serial.println(names[strchr("QRBN", move.promotion) - "QRBN"]);
-    }
+    startRequiredMove(move, "Bot");
 }
 
 // ---------------------------------------------------------------------------
