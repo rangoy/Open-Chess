@@ -604,3 +604,18 @@ TEST_CASE("bot: the last engine error is reported until a move arrives") {
     f.game.writeStatusJson(json);
     CHECK(std::string(json.c_str()).find("\"botError\":\"\"") != std::string::npos);
 }
+
+TEST_CASE("leds: overall brightness scales every square") {
+    BoardDriver driver;
+    driver.begin();
+    driver.setBrightness(50);
+    driver.setSquareLED(0, 0, 0, 0, 0, 255);  // a1: dark
+    driver.setSquareLED(0, 1, 0, 0, 0, 255);  // b1: light
+    driver.showLEDs();
+    CHECK_EQ(hw::white(hw::ledAt(chess::parseSquare("a1"))), DARK_SQUARE_GAIN / 2);
+    CHECK_EQ(hw::white(hw::ledAt(chess::parseSquare("b1"))), LIGHT_SQUARE_GAIN / 2);
+    driver.setBrightness(0);
+    driver.setSquareLED(0, 0, 0, 0, 0, 255);
+    driver.showLEDs();
+    CHECK_EQ(hw::ledAt(chess::parseSquare("a1")), 0u);
+}

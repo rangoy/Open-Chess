@@ -95,6 +95,8 @@ void WiFiManagerESP32::begin() {
     server.on("/api/game", HTTP_POST, [this]() { handleGame(); });
     server.on("/api/wifi", HTTP_GET, [this]() { handleGetWiFi(); });
     server.on("/api/wifi", HTTP_POST, [this]() { handleSetWiFi(); });
+    server.on("/api/leds", HTTP_GET, [this]() { handleGetLeds(); });
+    server.on("/api/leds", HTTP_POST, [this]() { handleSetLeds(); });
     server.on("/crash-logs", HTTP_GET, [this]() { handleCrashLogs(); });
 
     // Older endpoint names
@@ -148,6 +150,7 @@ void WiFiManagerESP32::loadCredentials() {
     if (!prefs.begin(PREFS_NAMESPACE, true)) return;
     savedSSID = prefs.getString("ssid", "");
     savedPassword = prefs.getString("pass", "");
+    if (board) board->setBrightness(prefs.getUChar("led", 100));
     prefs.end();
 }
 
@@ -267,6 +270,27 @@ void WiFiManagerESP32::handleGame() {
     requestedBlack = (PlayerType)black;
     pendingRequest = Request::NewGame;
     sendResult(true, "Starting a new game");
+}
+
+void WiFiManagerESP32::handleGetLeds() {
+    String out = "{\"brightness\":";
+    out += String(board ? board->getBrightness() : 100);
+    out += "}";
+    sendJson(200, out);
+}
+
+void WiFiManagerESP32::handleSetLeds() {
+    long percent = 0;
+    if (!board) return sendResult(false, "No LEDs");
+    if (!json::getInt(body().c_str(), "brightness", percent) || percent < 0 || percent > 100)
+        return sendResult(false, "Expected {\"brightness\":0-100}");
+    board->setBrightness((uint8_t)percent);
+    Preferences prefs;
+    if (prefs.begin(PREFS_NAMESPACE, false)) {
+        prefs.putUChar("led", (uint8_t)percent);
+        prefs.end();
+    }
+    sendResult(true, "Brightness saved");
 }
 
 void WiFiManagerESP32::handleGetWiFi() {

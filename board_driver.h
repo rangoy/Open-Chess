@@ -60,6 +60,7 @@ private:
     unsigned long lastShowAt;
     static const unsigned long LED_REFRESH_MS = 2000;
     void pushFrame();
+    uint8_t brightness;  // Percent, scales the per-square gains
 
     void loadShiftRegister(byte data);
     int getPixelIndex(int row, int col);
@@ -91,6 +92,11 @@ public:
     void blinkSquare(int row, int col, int times = 3);
     void highlightSquare(int row, int col, uint32_t color);
     
+    // Overall LED brightness in percent (0-100) on top of the per-square
+    // gains. Lower it to save power, e.g. on a powerbank.
+    void setBrightness(uint8_t percent) { brightness = percent > 100 ? 100 : percent; }
+    uint8_t getBrightness() const { return brightness; }
+
     // Prints the sensor grid (rank 8 at the top, a-file on the left).
     void printOccupancy();
 };

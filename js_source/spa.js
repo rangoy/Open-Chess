@@ -205,7 +205,7 @@ function navigate(path, push = true) {
     for (const view of Object.values(ROUTES)) $('#view-' + view).hidden = view !== currentView;
     $$('.tabs a').forEach(a => a.classList.toggle('active', a.dataset.route === path));
     if (push && location.pathname !== path) history.pushState({}, '', path);
-    if (currentView === 'settings') loadWifi();
+    if (currentView === 'settings') { loadWifi(); loadLeds(); }
     if (currentView === 'new') initNewGame();
     if (currentView === 'edit') editor.enter();
     renderAll();
@@ -673,6 +673,23 @@ const editor = (() => {
 // ---------------------------------------------------------------------------
 // Settings view
 // ---------------------------------------------------------------------------
+
+async function loadLeds() {
+    try {
+        const data = await request('/api/leds');
+        if (typeof data.brightness === 'number') {
+            $('#led-brightness').value = data.brightness;
+            $('#led-value').textContent = data.brightness + ' %';
+        }
+    } catch (e) { /* the board did not answer; poll() reports that */ }
+}
+
+$('#led-brightness').addEventListener('input', e => {
+    $('#led-value').textContent = e.target.value + ' %';
+});
+$('#led-brightness').addEventListener('change', e => {
+    act('/api/leds', { brightness: Number(e.target.value) });
+});
 
 async function loadWifi() {
     try {

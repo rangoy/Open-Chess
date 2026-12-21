@@ -73,6 +73,8 @@ private:
     void handleGetWiFi();
     void handleSetWiFi();
     void handleCrashLogs();
+    void handleGetLeds();
+    void handleSetLeds();
 };
 
 #endif // WIFI_MANAGER_ESP32_H
