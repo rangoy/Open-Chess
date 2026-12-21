@@ -589,3 +589,18 @@ TEST_CASE("leds: dark squares get more drive, blue the most") {
     CHECK_EQ(hw::blue(dark), DARK_SQUARE_BLUE_GAIN);
     CHECK(hw::white(dark) > hw::white(light));
 }
+
+TEST_CASE("bot: the last engine error is reported until a move arrives") {
+    BotFixture f(PLAYER_BOT_EASY, PLAYER_HUMAN);
+    f.engine.answers.push_back("!Depth must be greater than 5");
+    f.setUpInitialPosition();
+    f.run(200);
+    String json;
+    f.game.writeStatusJson(json);
+    CHECK(std::string(json.c_str()).find("\"botError\":\"Depth must be greater than 5\"") != std::string::npos);
+    f.engine.answers.push_back("e2e4");
+    f.run(6000);
+    json = "";
+    f.game.writeStatusJson(json);
+    CHECK(std::string(json.c_str()).find("\"botError\":\"\"") != std::string::npos);
+}

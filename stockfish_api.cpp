@@ -97,7 +97,7 @@ float Result::centipawns() const {
 }
 
 void buildRequestPath(const char* apiPath, const char* fen, int depth, char* out, size_t outSize) {
-    if (depth < 1) depth = 1;
+    if (depth < MIN_DEPTH) depth = MIN_DEPTH;
     if (depth > MAX_DEPTH) depth = MAX_DEPTH;
     std::string path = apiPath;
     path += "?fen=";

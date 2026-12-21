@@ -1,6 +1,6 @@
 // Request building and response parsing for the stockfish.online v2 API.
 //
-//   GET /api/s/v2.php?fen=<url-encoded FEN>&depth=<1..15>
+//   GET /api/s/v2.php?fen=<url-encoded FEN>&depth=<6..15>
 //   {"success":true,"evaluation":0.52,"mate":null,
 //    "bestmove":"bestmove e7e5 ponder g1f3","continuation":"e7e5 g1f3 ..."}
 //   {"success":true,"evaluation":null,"mate":"1","bestmove":"bestmove d1d8",...}
@@ -16,6 +16,7 @@
 
 namespace stockfish {
 
+const int MIN_DEPTH = 6;   // The API rejects depth <= 5
 const int MAX_DEPTH = 15;  // The API rejects depth >= 16
 
 struct Result {
@@ -31,7 +32,7 @@ struct Result {
     float centipawns() const;
 };
 
-// Writes "<path>?fen=<encoded>&depth=<depth>" into out (depth clamped to 1..MAX_DEPTH).
+// Writes "<path>?fen=<encoded>&depth=<depth>" into out (depth clamped to MIN_DEPTH..MAX_DEPTH).
 void buildRequestPath(const char* apiPath, const char* fen, int depth, char* out, size_t outSize);
 
 // Parses a complete HTTP response (status line, headers and body, with or

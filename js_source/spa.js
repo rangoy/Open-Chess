@@ -291,7 +291,9 @@ function describe(s) {
         }
         case 'edit': return ['warn', 'Edit mode', 'Move detection is paused'];
         case 'play': return ['ok', (s.check ? 'Check! ' : '') + side + ' to move', player === 0 ? 'Make your move on the board' : ''];
-        case 'bot-thinking': return ['info', PLAYER_NAMES[player] + ' is thinking…', (s.check ? 'Check. ' : '') + side + ' to move'];
+        case 'bot-thinking':
+            if (s.botError) return ['bad', 'Stockfish failed: ' + s.botError, 'Retrying every few seconds'];
+            return ['info', PLAYER_NAMES[player] + ' is thinking…', (s.check ? 'Check. ' : '') + side + ' to move'];
         case 'waiting-wifi': return ['bad', 'Stockfish needs WiFi', 'Connect the board to the internet under Settings'];
         case 'bot-move': {
             const from = s.botMove.slice(0, 2), to = s.botMove.slice(2, 4);

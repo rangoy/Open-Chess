@@ -57,6 +57,7 @@ private:
     BotState botState;
     chess::Move botMove;          // Move the player is carrying out for the bot
     unsigned long botRetryAt;     // Don't start a new request before this time
+    char botError[96];            // Why the last engine request failed ("" if it did not)
     unsigned long botRequestStartedAt;
     unsigned long botRequestTimeoutMs;
 
