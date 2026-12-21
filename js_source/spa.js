@@ -412,10 +412,24 @@ function renderEval(s) {
     evalEl.style.visibility = isBot(s.white) || isBot(s.black) ? 'visible' : 'hidden';
 }
 
+// Who plays each side can be changed during the game.
+for (const select of $$('.player-select')) {
+    PLAYER_NAMES.forEach((name, i) => select.add(new Option(name, i)));
+    select.addEventListener('change', async () => {
+        select.disabled = true;
+        await act('/api/players', { [select.dataset.side]: +select.value });
+        select.disabled = false;
+        select.blur();
+        renderAll();
+    });
+}
+
 function renderPlayers(s) {
     for (const side of ['white', 'black']) {
         const el = $('#player-' + side);
-        $('.name', el).textContent = PLAYER_NAMES[s[side]] || '?';
+        const select = $('.name', el);
+        // Leave it alone while it is open or a change is being sent.
+        if (document.activeElement !== select && !select.disabled) select.value = String(s[side]);
         el.classList.toggle('to-move', s.phase !== 'game-over' && (s.turn === 'w') === (side === 'white'));
     }
     // Player at the bottom of the board is shown last

@@ -399,6 +399,24 @@ bool UnifiedChessGame::isWebTurn() const {
     return (record.position().whiteToMove ? whitePlayer : blackPlayer) == PLAYER_WEB;
 }
 
+void UnifiedChessGame::setPlayers(PlayerType white, PlayerType black) {
+    if (white == whitePlayer && black == blackPlayer) return;
+    const char* names[] = {"Human", "Easy AI", "Medium AI", "Hard AI", "Web player"};
+    Serial.print("Players changed. White: ");
+    Serial.print(names[white]);
+    Serial.print(", black: ");
+    Serial.println(names[black]);
+    bool sideToMoveChanged = (record.position().whiteToMove ? whitePlayer : blackPlayer) !=
+                             (record.position().whiteToMove ? white : black);
+    whitePlayer = white;
+    blackPlayer = black;
+    if (!gameStarted || !sideToMoveChanged) return;
+    // Drop a pending move of the old player. If it was partly carried out,
+    // wait for the pieces to be put back.
+    afterPositionChange(!input.boardMatches());
+    announceStatus();
+}
+
 bool UnifiedChessGame::webCanMove() const {
     if (!gameStarted || editMode || !setupComplete || status != GameStatus::Ongoing || !isWebTurn()) return false;
     // A chosen move can be changed while the board player carries it out.

@@ -144,6 +144,11 @@ public:
     // Evaluation
     float getEvaluation() { return currentEvaluation; }
 
+    // Change who plays each side during the game. A bot or web move that
+    // is not carried out on the board yet is dropped; the new player of the
+    // side to move decides again.
+    void setPlayers(PlayerType white, PlayerType black);
+
     // Player type getters
     PlayerType getWhitePlayer() { return whitePlayer; }
     PlayerType getBlackPlayer() { return blackPlayer; }

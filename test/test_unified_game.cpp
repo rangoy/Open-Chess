@@ -703,3 +703,63 @@ TEST_CASE("web: a web player against a bot needs no human at the board's turn") 
     REQUIRE(f.game.undoLastMove());
     CHECK_STR(f.pgn(), "");
 }
+
+// ---------------------------------------------------------------------------
+// Changing players during the game
+// ---------------------------------------------------------------------------
+
+TEST_CASE("players: a human side can hand over to the bot mid-game") {
+    BotFixture f(PLAYER_HUMAN, PLAYER_HUMAN);
+    f.setUpInitialPosition();
+    f.move("e2", "e4");
+    CHECK(f.engine.requests.empty());
+    f.game.setPlayers(PLAYER_HUMAN, PLAYER_BOT_MEDIUM);
+    f.run(100);
+    REQUIRE(f.engine.requests.size() == 1u);
+    CHECK_STR(f.engine.requests[0], AFTER_E4);
+    f.engine.answers.push_back("c7c5");
+    f.run(100);
+    f.move("c7", "c5");
+    CHECK_STR(f.pgn(), "1. e4 c5");
+}
+
+TEST_CASE("players: switching the bot to human drops its pending move") {
+    BotFixture f(PLAYER_HUMAN, PLAYER_BOT_EASY);
+    f.setUpInitialPosition();
+    f.move("e2", "e4");
+    f.engine.answers.push_back("e7e5");
+    f.run(100);
+    CHECK(has(status(f.game), "\"phase\":\"bot-move\""));
+    f.game.setPlayers(PLAYER_HUMAN, PLAYER_HUMAN);
+    f.run(100);
+    CHECK(has(status(f.game), "\"phase\":\"play\""));
+    CHECK(has(status(f.game), "\"botMove\":\"\""));
+    f.move("d7", "d5");  // Any move now
+    CHECK_STR(f.pgn(), "1. e4 d5");
+}
+
+TEST_CASE("players: a half-made move must be put back after switching") {
+    GameFixture f(PLAYER_HUMAN, PLAYER_WEB);
+    f.setUpInitialPosition();
+    f.move("e2", "e4");
+    REQUIRE(f.game.submitWebMove("e7e5", nullptr));
+    f.lift("e7");  // Player at the board starts the web move
+    f.game.setPlayers(PLAYER_HUMAN, PLAYER_HUMAN);
+    f.run(100);
+    CHECK(has(status(f.game), "\"phase\":\"sync\""));
+    f.place("e7");
+    f.run(500);
+    CHECK(has(status(f.game), "\"phase\":\"play\""));
+    f.move("g8", "f6");
+    CHECK_STR(f.pgn(), "1. e4 Nf6");
+}
+
+TEST_CASE("players: changing the side not to move keeps the pending move") {
+    GameFixture f(PLAYER_HUMAN, PLAYER_WEB);
+    f.setUpInitialPosition();
+    f.move("e2", "e4");
+    REQUIRE(f.game.submitWebMove("e7e5", nullptr));
+    f.game.setPlayers(PLAYER_WEB, PLAYER_WEB);
+    CHECK(has(status(f.game), "\"botMove\":\"e7e5\""));
+    CHECK(has(status(f.game), "\"white\":4"));
+}

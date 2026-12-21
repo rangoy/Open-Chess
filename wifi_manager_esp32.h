@@ -73,6 +73,7 @@ private:
     void handleEditMode();
     void handlePosition();
     void handleMove();
+    void handlePlayers();
     void handleUndo();
     void handleGame();
     void handleGetWiFi();
