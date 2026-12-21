@@ -44,6 +44,10 @@ public:
     bool isConnectedToWiFi();
 
 private:
+    void keepConnected();
+    unsigned long lastWiFiCheck = 0;
+    bool wasConnected = false;
+    static const unsigned long WIFI_CHECK_INTERVAL_MS = 10000;
     WebServer server;
     UnifiedChessGame* game;
     BoardDriver* board;
