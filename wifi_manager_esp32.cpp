@@ -77,13 +77,15 @@ void WiFiManagerESP32::begin() {
         Serial.println("Not connected to a WiFi network (bot play needs internet).");
     }
 
-    // Static files of the single page app
+    // Static files of the single page app. The page links them with a hash
+    // of their content (?v=...), so they can be cached for long: a new
+    // version gets a new URL.
     server.on("/spa.css", HTTP_GET, [this]() {
-        server.sendHeader("Cache-Control", "max-age=300");
+        server.sendHeader("Cache-Control", "max-age=31536000, immutable");
         server.send(200, "text/css", WiFiHTMLTemplates::generateSPACSS());
     });
     server.on("/spa.js", HTTP_GET, [this]() {
-        server.sendHeader("Cache-Control", "max-age=300");
+        server.sendHeader("Cache-Control", "max-age=31536000, immutable");
         server.send(200, "application/javascript", WiFiHTMLTemplates::generateSPAJS());
     });
 
@@ -109,6 +111,7 @@ void WiFiManagerESP32::begin() {
 
     // Everything else is the single page app (client-side routing).
     server.onNotFound([this]() {
+        server.sendHeader("Cache-Control", "no-cache");  // Always the page of this firmware
         server.send(200, "text/html", WiFiHTMLTemplates::generateSPAHTML());
     });
 

@@ -8,6 +8,7 @@
 import { readFile, writeFile, mkdir } from 'fs/promises';
 import { existsSync } from 'fs';
 import { join, dirname } from 'path';
+import { createHash } from 'crypto';
 import { fileURLToPath } from 'url';
 import { minify as minifyHTML } from 'html-minifier-terser';
 import { minify as minifyCSS } from 'csso';
@@ -117,6 +118,14 @@ async function processCSS(sourcePath, outputPath, macroName) {
  */
 async function processHTML(sourcePath, outputPath, macroName) {
   let content = await readFile(sourcePath, 'utf-8');
+
+  // Version the script and stylesheet links with a hash of their sources, so
+  // browsers fetch them again after a firmware update instead of combining
+  // the new page with a cached old script.
+  for (const [url, file] of [['/spa.css', join(config.htmlSourceDir, 'spa.css')], ['/spa.js', join(config.jsSourceDir, 'spa.js')]]) {
+    const hash = createHash('sha1').update(await readFile(file)).digest('hex').slice(0, 10);
+    content = content.split(`"${url}"`).join(`"${url}?v=${hash}"`);
+  }
   
   if (config.minify) {
     try {
